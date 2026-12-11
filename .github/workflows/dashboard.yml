@@ -1,0 +1,129 @@
+name: morning-dashboard
+on:
+  schedule:
+    # 平日 JST 5:30-7:20 に5分ごと (UTCでは前日20:30-22:20、日-木)
+    - cron: "30,35,40,45,50,55 20 * * 0-4"
+    - cron: "*/5 21 * * 0-4"
+    - cron: "0,5,10,15,20 22 * * 0-4"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch train status (Yahoo!路線情報) and weather (Weathernews)
+        run: |
+          mkdir -p _site
+          cp index.html manifest.webmanifest _site/
+          python3 - <<'PY'
+          import json, re, urllib.request, datetime
+          LINES = [("tamagawa", 116), ("keihin", 22), ("sobu", 40)]
+          out = {"updated_at": datetime.datetime.now(
+              datetime.timezone(datetime.timedelta(hours=9))).isoformat(),
+              "trains": []}
+          for lid, num in LINES:
+              entry = {"id": lid, "status": "unknown",
+                       "label": "取得できませんでした", "detail": ""}
+              try:
+                  req = urllib.request.Request(
+                      f"https://transit.yahoo.co.jp/diainfo/{num}/0",
+                      headers={"User-Agent": "Mozilla/5.0 (personal morning dashboard)"})
+                  html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "replace")
+                  text = re.sub(r"<script.*?</script>", "", html, flags=re.S)
+                  text = re.sub(r"<[^>]+>", " ", text)
+                  text = re.sub(r"\s+", " ", text)
+                  m = re.search(r"路線を登録\s+(平常運転|列車遅延|運転見合わせ|一部運休|直通運転中止|運転再開|ダイヤ乱れ|その他)\s+(.*?)\s+迂回ルート検索", text)
+                  if m:
+                      label, detail = m.group(1), m.group(2).strip()
+                      entry = {"id": lid,
+                               "status": "normal" if label == "平常運転" else "trouble",
+                               "label": label, "detail": detail}
+              except Exception as e:
+                  entry["detail"] = str(e)
+              out["trains"].append(entry)
+
+          # --- Weathernews (Ota City) ---
+          try:
+              req = urllib.request.Request(
+                  "https://weathernews.jp/onebox/tenki/tokyo/13111/",
+                  headers={"User-Agent": "Mozilla/5.0 (personal morning dashboard)"})
+              html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "replace")
+              text = re.sub(r"<script.*?</script>", "", html, flags=re.S)
+              text = re.sub(r"<style.*?</style>", "", text, flags=re.S)
+              text = re.sub(r"<[^>]+>", " ", text)
+              text = re.sub(r"\s+", " ", text)
+              seg = ""
+              idx = text.find("今日の天気")
+              if idx >= 0:
+                  seg = text[idx:idx+400]
+              mh = re.search(r"最高\s*(-?\d+)℃", seg)
+              ml = re.search(r"最低\s*(-?\d+)℃", seg)
+              mp = re.search(r"降水確率\s+(-|\d+)%\s+(-|\d+)%", seg)
+              cond = None
+              for word in ["晴れのちくもり", "晴れのち雨", "くもりのち晴れ", "くもりのち雨", "雨のち晴れ", "雨のちくもり",
+                           "晴れ時々くもり", "くもり時々晴れ", "くもり時々雨", "雨時々止む", "晴れ", "くもり", "雨", "雪"]:
+                  if word in seg:
+                      cond = word
+                      break
+              if mh and ml and cond:
+                  now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
+                  hourly, day = [], None
+                  for hm_ in re.finditer(r"(?:(\d{1,2})日\([月火水木金土日]\)\s+)?(\d{1,2})\s+(\d+)ミリ\s+(-?\d+)℃\s+(\d+)m/s", text):
+                      if hm_.group(1):
+                          day = int(hm_.group(1))
+                      if day is None:
+                          continue
+                      cand = now.replace(day=1, hour=int(hm_.group(2)), minute=0, second=0, microsecond=0)
+                      best = None
+                      for month_offset in (-1, 0, 1):
+                          y = now.year + (now.month - 1 + month_offset) // 12
+                          mo = (now.month - 1 + month_offset) % 12 + 1
+                          try:
+                              c = cand.replace(year=y, month=mo, day=day)
+                          except ValueError:
+                              continue
+                          if best is None or abs((c - now).total_seconds()) < abs((best - now).total_seconds()):
+                              best = c
+                      if best and now - datetime.timedelta(hours=1) <= best <= now + datetime.timedelta(hours=36):
+                          hourly.append({"time": best.isoformat(), "hour": int(hm_.group(2)),
+                                         "precip_mm": int(hm_.group(3)), "temp": int(hm_.group(4)),
+                                         "wind": int(hm_.group(5))})
+                  hourly = sorted({h["time"]: h for h in hourly}.values(), key=lambda h: h["time"])[:24]
+                  cur = re.search(r"実況天気・観測値\s+(\d+:\d+)時点.*?\)\s+(\S+)\s+気温\s+([\d.]+)\s*℃", text)
+                  out["weather"] = {
+                      "source": "ウェザーニュース（大田区）",
+                      "condition": cond, "high": int(mh.group(1)), "low": int(ml.group(1)),
+                      "pop_am": None if not mp or mp.group(1) == "-" else int(mp.group(1)),
+                      "pop_pm": None if not mp or mp.group(2) == "-" else int(mp.group(2)),
+                      "current_temp": float(cur.group(3)) if cur else None,
+                      "observed_at": cur.group(1) if cur else None,
+                      "hourly": hourly,
+                  }
+              else:
+                  out["weather_debug"] = seg[:300] if seg else text[:300]
+          except Exception as e:
+              out["weather_error"] = str(e)
+          with open("_site/data.json", "w", encoding="utf-8") as f:
+              json.dump(out, f, ensure_ascii=False)
+          print(json.dumps(out, ensure_ascii=False))
+          PY
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
