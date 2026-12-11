@@ -428,30 +428,6 @@
   }
   document.addEventListener("pointerdown", requestWakeLock, {once:true});
 
-  /* ---------- setup helpers ---------- */
-  $("download").addEventListener("click", function(){
-    var html = "<!doctype html>\n" + document.documentElement.outerHTML;
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([html], {type:"text/html"}));
-    a.download = "index.html";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
-  });
-  $("copy-wf").addEventListener("click", function(){
-    var text = $("wf").textContent;
-    var btn = this;
-    function done(){ btn.textContent = "コピーしました"; setTimeout(function(){ btn.textContent = "ワークフローをコピー"; }, 2000); }
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(done).catch(function(){ fallback(); });
-    } else fallback();
-    function fallback(){
-      var ta = document.createElement("textarea");
-      ta.value = text; document.body.appendChild(ta); ta.select();
-      try{ document.execCommand("copy"); done(); }catch(e){}
-      ta.remove();
-    }
-  });
-
   tickClock();
   setInterval(tickClock, 1000);
   loadingTrains();
