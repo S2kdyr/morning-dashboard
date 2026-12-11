@@ -399,7 +399,25 @@
       var updatedAt = d.updated_at ? new Date(d.updated_at) : null;
       var ageMin = updatedAt ? (Date.now() - updatedAt.getTime())/60000 : Infinity;
       if(!d.weather || ageMin > 35) throw new Error("stale");
-      renderWeatherNews(d.weather, updatedAt); lastOk = new Date(); renderUpdated();
+      var w = d.weather;
+      var done = function(){ renderWeatherNews(w, updatedAt); lastOk = new Date(); renderUpdated(); };
+      if(w.hourly && w.hourly.length){ done(); return; }
+      // Hourly row fallback: Open-Meteo (JMA MSM) when Weathernews hourly is unavailable
+      var url = "https://api.open-meteo.com/v1/forecast?latitude=35.5833&longitude=139.6689"
+        + "&hourly=temperature_2m,precipitation,wind_speed_10m&timezone=Asia%2FTokyo&forecast_days=2";
+      fetchJSON(url, 6000).then(function(o){
+        var h = o.hourly, now = Date.now(), arr = [];
+        for(var i=0;i<h.time.length;i++){
+          var when = new Date(h.time[i] + ":00+09:00");
+          if(when.getTime() >= now - 3600000 && when.getTime() <= now + 36*3600000){
+            arr.push({time: when.toISOString(), hour: when.getHours(),
+                      precip_mm: Math.round(h.precipitation[i]), temp: Math.round(h.temperature_2m[i]),
+                      wind: Math.round(h.wind_speed_10m[i]/3.6)});
+          }
+        }
+        w.hourly = arr.slice(0,24); w.hourly_source = "Open-Meteo";
+        done();
+      }).catch(done);
     }).catch(function(){ return loadWeatherFallback(); });
   }
   function loadWeatherFallback(){
