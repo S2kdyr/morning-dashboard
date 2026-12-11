@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="icon" href="data:," />
+<link rel="manifest" href="manifest.webmanifest" />
 <title>朝ダッシュボード</title>
 <script id="hatch-space-target">
   (() => {
@@ -147,6 +148,31 @@
   html[data-hatch-size="medium"] #widget .w-weather{display:none}
   html[data-hatch-size="watch"] #widget,html[data-hatch-size="watch_round"] #widget{align-items:center;text-align:center}
   .setup-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+
+  /* ---- landscape (old iPhone on its side) ---- */
+  .rotate-hint{display:none}
+  @media (orientation:portrait) and (max-width:600px){
+    .rotate-hint{display:block;margin-top:12px;padding:10px 14px;border-radius:12px;
+      background:var(--panel2);color:var(--sub);font-size:14px;font-weight:600;text-align:center}
+  }
+  @media (orientation:landscape){
+    body{padding:10px 18px 12px}
+    main{max-width:none}
+    .top{align-items:center}
+    .date{font-size:18px}
+    .clock{font-size:clamp(54px,11vh,84px)}
+    .top-right{padding-bottom:0}
+    .grid{grid-template-columns:5fr 6fr;gap:14px;margin-top:10px;align-items:stretch}
+    .panel{padding:16px 18px}
+    .panel h2{margin-bottom:10px}
+    .wx-icon{width:72px;height:72px}
+    .wx-temp{font-size:clamp(48px,10vh,68px)}
+    .advice{margin-top:12px;padding:11px 14px}
+    .hourly{margin-top:12px}
+    .train{padding:13px 16px;margin-bottom:10px}
+    .train-name{font-size:clamp(19px,4.6vh,26px)}
+    footer{margin-top:10px}
+  }
   @media (prefers-reduced-motion: reduce){ *{transition:none!important} }
 </style>
 </head>
@@ -170,6 +196,7 @@
     </div>
   </div>
 
+  <p class="rotate-hint">横向きにすると見やすく表示されます</p>
   <div class="grid">
     <section class="panel" aria-label="下丸子の天気">
       <h2>下丸子の天気</h2>
@@ -184,7 +211,7 @@
   </div>
 
   <footer>
-    天気: Open-Meteo（取得できない場合は気象庁）／ 運行情報: Yahoo!路線情報（GitHub Actions経由）・鉄道遅延情報JSON
+    天気: ウェザーニュース・大田区（取得できない場合はOpen-Meteo／気象庁）／ 運行情報: Yahoo!路線情報（GitHub Actions経由）・鉄道遅延情報JSON
   </footer>
 </main>
 
@@ -332,7 +359,50 @@
       + '</div></div></div>'
       + '<div class="advice">' + esc(advice) + '<small>現在気温は取得できなかったため予報のみ表示しています</small></div>';
   }
+
+  function renderWeatherNews(w, updatedAt){
+    var kind = /雪/.test(w.condition) ? "snow" : /雨/.test(w.condition) ? "rain"
+      : /晴/.test(w.condition) && !/くもり|曇/.test(w.condition) ? "sun"
+      : /晴/.test(w.condition) ? "cloud-sun" : "cloud";
+    var now = Date.now();
+    var next = (w.hourly||[]).filter(function(h){ return new Date(h.time).getTime() >= now - 3600000; });
+    var next12 = next.slice(0,12);
+    var maxMm = next12.length ? Math.max.apply(null, next12.map(function(h){return h.precip_mm;})) : 0;
+    var maxPop = Math.max(w.pop_am==null?-1:w.pop_am, w.pop_pm==null?-1:w.pop_pm);
+    var advice, adviceSub;
+    if(maxMm >= 1){ advice = "傘を持って出発"; adviceSub = "この先12時間で最大" + maxMm + "ミリの雨予報"; }
+    else if(maxMm > 0 || maxPop >= 50){ advice = "傘を持って出発"; adviceSub = "雨の予報が出ています（降水確率 最大" + maxPop + "%）"; }
+    else if(maxPop >= 30){ advice = "折りたたみ傘があると安心"; adviceSub = "降水確率 午前" + (w.pop_am==null?"—":w.pop_am+"%") + "／午後" + (w.pop_pm==null?"—":w.pop_pm+"%"); }
+    else { advice = "傘は不要そうです"; adviceSub = "降水確率 午前" + (w.pop_am==null?"—":w.pop_am+"%") + "／午後" + (w.pop_pm==null?"—":w.pop_pm+"%"); }
+    var hours = "";
+    next.slice(0,8).forEach(function(h){
+      hours += '<div><div class="h">' + h.hour + '時</div>'
+        + '<div class="t">' + h.temp + '°</div>'
+        + '<div class="p' + (h.precip_mm>0 ? "" : " dry") + '">' + h.precip_mm + 'ミリ</div></div>';
+    });
+    var curTemp = w.current_temp!=null ? Math.round(w.current_temp) : (next.length ? next[0].temp : "—");
+    widgetWeather = "下丸子 " + curTemp + "° " + w.condition + " ／ " + advice;
+    $("weather").innerHTML =
+      '<div class="wx-main"><div class="wx-icon">' + wxIcon(kind) + '</div><div>'
+      + '<div class="wx-temp">' + curTemp + '°</div>'
+      + '<div class="wx-cond">' + esc(w.condition) + '</div>'
+      + '<div class="wx-sub">ウェザーニュース（大田区）' + (w.observed_at ? ' ' + esc(w.observed_at) + '時点' : '')
+      + '<br>最高 ' + w.high + '°・最低 ' + w.low + '°'
+      + ' ／ 降水確率 午前' + (w.pop_am==null?"—":w.pop_am+"%") + '・午後' + (w.pop_pm==null?"—":w.pop_pm+"%")
+      + '</div></div></div>'
+      + '<div class="advice">' + esc(advice) + '<small>' + esc(adviceSub) + '</small></div>'
+      + '<div class="hourly">' + hours + '</div>';
+  }
   function loadWeather(){
+    // 1) Weathernews via same-origin data.json (weekday morning workflow)
+    return fetchJSON("data.json?t=" + Date.now(), 6000).then(function(d){
+      var updatedAt = d.updated_at ? new Date(d.updated_at) : null;
+      var ageMin = updatedAt ? (Date.now() - updatedAt.getTime())/60000 : Infinity;
+      if(!d.weather || ageMin > 35) throw new Error("stale");
+      renderWeatherNews(d.weather, updatedAt); lastOk = new Date(); renderUpdated();
+    }).catch(function(){ return loadWeatherFallback(); });
+  }
+  function loadWeatherFallback(){
     var url = "https://api.open-meteo.com/v1/forecast?latitude=35.5833&longitude=139.6689"
       + "&current=temperature_2m,apparent_temperature,weather_code,precipitation"
       + "&hourly=temperature_2m,precipitation_probability"
