@@ -373,7 +373,7 @@
     if(maxMm >= 1){ advice = "傘を持って出発"; adviceSub = "この先12時間で最大" + maxMm + "ミリの雨予報"; }
     else if(maxMm > 0 || maxPop >= 50){ advice = "傘を持って出発"; adviceSub = "雨の予報が出ています（降水確率 最大" + maxPop + "%）"; }
     else if(maxPop >= 30){ advice = "折りたたみ傘があると安心"; adviceSub = "降水確率 午前" + (w.pop_am==null?"—":w.pop_am+"%") + "／午後" + (w.pop_pm==null?"—":w.pop_pm+"%"); }
-    else { advice = "傘は不要そうです"; adviceSub = "降水確率 午前" + (w.pop_am==null?"—":w.pop_am+"%") + "／午後" + (w.pop_pm==null?"—":w.pop_pm+"%"); }
+    else { advice = "傘は不要そうです"; adviceSub = (w.pop_am==null && w.pop_pm==null) ? "この先12時間、雨の予報はありません" : "降水確率 午前" + (w.pop_am==null?"—":w.pop_am+"%") + "／午後" + (w.pop_pm==null?"—":w.pop_pm+"%"); }
     var hours = "";
     next.slice(0,8).forEach(function(h){
       hours += '<div><div class="h">' + h.hour + '時</div>'
@@ -388,7 +388,7 @@
       + '<div class="wx-cond">' + esc(w.condition) + '</div>'
       + '<div class="wx-sub">ウェザーニュース（大田区）' + (w.observed_at ? ' ' + esc(w.observed_at) + '時点' : '')
       + '<br>最高 ' + w.high + '°・最低 ' + w.low + '°'
-      + ' ／ 降水確率 午前' + (w.pop_am==null?"—":w.pop_am+"%") + '・午後' + (w.pop_pm==null?"—":w.pop_pm+"%")
+      + (w.pop_am==null && w.pop_pm==null ? '' : ' ／ 降水確率 午前' + (w.pop_am==null?"—":w.pop_am+"%") + '・午後' + (w.pop_pm==null?"—":w.pop_pm+"%"))
       + '</div></div></div>'
       + '<div class="advice">' + esc(advice) + '<small>' + esc(adviceSub) + '</small></div>'
       + '<div class="hourly">' + hours + '</div>';
