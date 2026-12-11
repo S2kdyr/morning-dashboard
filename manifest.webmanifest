@@ -1,0 +1,10 @@
+{
+  "name": "朝ダッシュボード",
+  "short_name": "朝ダッシュボード",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0d1420",
+  "theme_color": "#0d1420"
+}
