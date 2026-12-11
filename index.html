@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="icon" href="data:," />
+<title>朝ダッシュボード</title>
+<script id="hatch-space-target">
+  (() => {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const root = document.documentElement;
+    const target = params.get("hatch_target");
+    if (target === "tv" || target === "charm") root.dataset.hatchTarget = target;
+    const widget = params.get("hatch_view") === "widget";
+    root.dataset.hatchView = widget ? "widget" : "app";
+    if (widget) {
+      root.dataset.hatchWidget = params.get("hatch_widget") || "default";
+      root.dataset.hatchInstance = params.get("hatch_instance") || "";
+      const sizes = ["small", "medium", "large", "watch", "watch_round"];
+      root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
+      const style = document.createElement("style");
+      style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
+      document.head.prepend(style);
+    }
+  })();
+</script>
+<style>
+  :root{
+    --bg:#0d1420; --panel:#16202f; --panel2:#1b2839; --line:#27374d;
+    --text:#f2f6fb; --sub:#9db2c8; --accent:#5ec8e6;
+    --ok:#2fbf71; --ok-bg:#123324; --bad:#ffb020; --bad-bg:#3a2a08;
+    --stop:#ff5a5a; --stop-bg:#3d1414; --unk:#8fa3b8; --unk-bg:#223041;
+    --radius:20px;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#eef3f8; --panel:#ffffff; --panel2:#f4f8fc; --line:#d7e2ee;
+      --text:#14202f; --sub:#5a7189; --accent:#0b7ea8;
+      --ok:#128a4c; --ok-bg:#e2f5e9; --bad:#9a6200; --bad-bg:#fdf0d3;
+      --stop:#c62f2f; --stop-bg:#fde3e3; --unk:#5a7189; --unk-bg:#e7eef5;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    padding:max(env(safe-area-inset-top,0px),14px) 16px calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 18px);
+    -webkit-text-size-adjust:100%;
+  }
+  main{max-width:1180px;margin:0 auto}
+  /* ---- clock header ---- */
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .date{font-size:clamp(17px,3.4vw,24px);font-weight:600;color:var(--sub)}
+  .clock{font-size:clamp(64px,15vw,128px);font-weight:800;line-height:1.02;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+  .clock .sec{font-size:.32em;font-weight:600;color:var(--sub)}
+  .top-right{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:8px;padding-bottom:10px}
+  .updated{font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .updated.stale{color:var(--bad);font-weight:700}
+  button{
+    font:inherit;min-height:44px;padding:10px 18px;border-radius:999px;cursor:pointer;
+    border:1px solid var(--line);background:var(--panel);color:var(--text);font-weight:600;
+  }
+  button:active{transform:scale(.97)}
+  /* ---- layout ---- */
+  .grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+  @media (min-width:900px){ .grid{grid-template-columns:5fr 6fr;align-items:start} }
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .panel h2{margin:0 0 14px;font-size:16px;font-weight:700;color:var(--sub);letter-spacing:.06em}
+  /* ---- weather ---- */
+  .wx-main{display:flex;align-items:center;gap:18px}
+  .wx-icon{width:92px;height:92px;flex:0 0 auto;color:var(--accent)}
+  .wx-icon svg{width:100%;height:100%}
+  .wx-temp{font-size:clamp(56px,11vw,84px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+  .wx-cond{font-size:clamp(20px,4.5vw,28px);font-weight:700;margin-top:4px}
+  .wx-sub{color:var(--sub);font-size:15px;margin-top:6px;line-height:1.55}
+  .advice{
+    margin-top:16px;padding:14px 16px;border-radius:14px;background:var(--panel2);
+    font-size:clamp(17px,4vw,21px);font-weight:700;line-height:1.5;
+  }
+  .advice small{display:block;font-size:14px;font-weight:500;color:var(--sub);margin-top:2px}
+  .hourly{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:16px;text-align:center}
+  .hourly .h{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .hourly .t{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;margin:3px 0}
+  .hourly .p{font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}
+  .hourly .p.dry{color:var(--sub)}
+  .wx-error{font-size:18px;font-weight:700;line-height:1.6}
+  .wx-error small{display:block;color:var(--sub);font-weight:500;font-size:14px;margin-top:6px}
+  /* ---- trains ---- */
+  .train{
+    display:block;text-decoration:none;color:inherit;border:1px solid var(--line);
+    border-radius:16px;padding:16px 18px;margin-bottom:12px;background:var(--panel2);
+    min-height:44px;
+  }
+  .train:last-child{margin-bottom:0}
+  .train-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .train-name{font-size:clamp(20px,4.6vw,27px);font-weight:800;line-height:1.3}
+  .train-dir{font-size:.62em;font-weight:600;color:var(--sub);margin-left:8px;white-space:nowrap}
+  .pill{
+    font-size:clamp(16px,3.8vw,21px);font-weight:800;padding:7px 16px;border-radius:999px;white-space:nowrap;
+  }
+  .pill.normal{color:var(--ok);background:var(--ok-bg)}
+  .pill.trouble{color:var(--bad);background:var(--bad-bg)}
+  .pill.stop{color:var(--stop);background:var(--stop-bg)}
+  .pill.unknown,.pill.loading{color:var(--unk);background:var(--unk-bg)}
+  .train-detail{margin-top:8px;font-size:15px;line-height:1.6;color:var(--sub)}
+  .train.trouble{border-color:var(--bad)} .train.stop{border-color:var(--stop)}
+  .note{font-size:13px;color:var(--sub);line-height:1.6;margin-top:12px}
+  /* ---- footer / setup ---- */
+  footer{margin-top:22px;color:var(--sub);font-size:13px;line-height:1.7}
+  details{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:6px 20px 18px}
+  summary{min-height:44px;display:flex;align-items:center;font-size:16px;font-weight:700;color:var(--text);cursor:pointer}
+  details ol{padding-left:1.4em;line-height:1.9;font-size:14px;color:var(--text)}
+  details code{background:var(--panel2);padding:1px 6px;border-radius:6px;font-size:13px}
+  pre{
+    background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;
+    white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.55;color:var(--text);
+  }
+  /* ---- widget view ---- */
+  #widget{display:none}
+  html[data-hatch-view="widget"] body{padding:0;background:transparent}
+  html[data-hatch-view="widget"] main{display:none}
+  html[data-hatch-view="widget"] #widget{
+    display:flex;flex-direction:column;justify-content:center;gap:8px;
+    height:100dvh;padding:24px;overflow:hidden;color:var(--text);
+  }
+  #widget .w-clock{font-size:30px;line-height:34px;font-weight:600;font-variant-numeric:tabular-nums}
+  html[data-hatch-size="large"] #widget .w-clock{font-size:48px;line-height:52px;font-weight:500}
+  #widget .w-date{font-size:13px;line-height:18px;color:var(--sub)}
+  #widget .w-weather{font-size:14px;line-height:20px;font-weight:600}
+  #widget .w-rows{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+  #widget .w-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;line-height:20px}
+  #widget .w-row .w-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #widget .w-pill{font-size:12px;line-height:16px;font-weight:700;padding:2px 10px;border-radius:999px;white-space:nowrap}
+  #widget .w-summary{font-size:16px;line-height:22px;font-weight:700}
+  html[data-hatch-size="small"] #widget .w-rows,
+  html[data-hatch-size="small"] #widget .w-weather,
+  html[data-hatch-size="watch"] #widget .w-rows,
+  html[data-hatch-size="watch"] #widget .w-weather,
+  html[data-hatch-size="watch_round"] #widget .w-rows,
+  html[data-hatch-size="watch_round"] #widget .w-weather{display:none}
+  html[data-hatch-size="medium"] #widget .w-summary,
+  html[data-hatch-size="large"] #widget .w-summary{display:none}
+  html[data-hatch-size="medium"] #widget .w-weather{display:none}
+  html[data-hatch-size="watch"] #widget,html[data-hatch-size="watch_round"] #widget{align-items:center;text-align:center}
+  .setup-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  @media (prefers-reduced-motion: reduce){ *{transition:none!important} }
+</style>
+</head>
+<body>
+<section id="widget" aria-label="朝ダッシュボード">
+  <div class="w-date" id="w-date">—</div>
+  <div class="w-clock" id="w-clock">--:--</div>
+  <div class="w-weather" id="w-weather">天気を確認中…</div>
+  <div class="w-summary" id="w-summary">運行情報を確認中…</div>
+  <div class="w-rows" id="w-rows"></div>
+</section>
+<main>
+  <div class="top">
+    <div>
+      <div class="date" id="date">—</div>
+      <div class="clock"><span id="clock">--:--</span><span class="sec" id="sec"></span></div>
+    </div>
+    <div class="top-right">
+      <div class="updated" id="updated">読み込み中…</div>
+      <button type="button" id="refresh">今すぐ更新</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section class="panel" aria-label="下丸子の天気">
+      <h2>下丸子の天気</h2>
+      <div id="weather"><p class="wx-error">天気を取得中…</p></div>
+    </section>
+
+    <section class="panel" aria-label="電車の運行情報">
+      <h2>電車の運行情報</h2>
+      <div id="trains"></div>
+      <p class="note" id="train-note">遅延の有無は路線全体の情報です。方向は表示名で、反対方向の影響も含む場合があります。各路線をタップすると詳細が開きます。</p>
+    </section>
+  </div>
+
+  <footer>
+    天気: Open-Meteo（取得できない場合は気象庁）／ 運行情報: Yahoo!路線情報（GitHub Actions経由）・鉄道遅延情報JSON
+  </footer>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var LINES = [
+    {id:"tamagawa", name:"東急多摩川線", dir:"蒲田方面", url:"https://transit.yahoo.co.jp/diainfo/116/0", match:function(n){return n.indexOf("多摩川")>=0 && n.indexOf("西武")<0;}},
+    {id:"keihin",   name:"京浜東北線",   dir:"埼玉方面", url:"https://transit.yahoo.co.jp/diainfo/22/0",  match:function(n){return n.indexOf("京浜東北")>=0;}},
+    {id:"sobu",     name:"JR総武各駅停車", dir:"下り",   url:"https://transit.yahoo.co.jp/diainfo/40/0",  match:function(n){return n.indexOf("総武")>=0 && (n.indexOf("各駅")>=0 || n.indexOf("各停")>=0);}}
+  ];
+  var lastOk = null; // Date of last successful refresh (weather or trains)
+  var widgetTrains = null, widgetWeather = "天気を確認中…";
+  function updateWidget(){
+    var now = new Date();
+    $("w-date").textContent = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"long",day:"numeric",weekday:"short"}).format(now);
+    $("w-clock").textContent = hm(now);
+    $("w-weather").textContent = widgetWeather;
+    var rows = "", worst = null;
+    LINES.forEach(function(line){
+      var s = (widgetTrains && widgetTrains[line.id]) || {status:"loading",label:"確認中…"};
+      var cls = s.status==="normal" ? "normal" : s.status==="trouble" ? (/見合わせ|運休/.test(s.label)?"stop":"trouble") : "unknown";
+      if(cls!=="normal" && !worst) worst = line.name + " " + s.label;
+      rows += '<div class="w-row"><span class="w-name">' + esc(line.name) + '</span><span class="w-pill pill ' + cls + '">' + esc(s.label) + '</span></div>';
+    });
+    $("w-rows").innerHTML = rows;
+    $("w-summary").textContent = !widgetTrains ? "運行情報を確認中…" : worst ? worst : "3路線とも平常運転";
+  }
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function fetchJSON(url, timeoutMs){
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, timeoutMs||8000) : null;
+    return fetch(url, ctrl ? {signal:ctrl.signal, cache:"no-store"} : {cache:"no-store"})
+      .then(function(r){ if(timer)clearTimeout(timer); if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+      .catch(function(e){ if(timer)clearTimeout(timer); throw e; });
+  }
+  function hm(d){
+    return new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit",hour12:false}).format(d);
+  }
+
+  /* ---------- clock ---------- */
+  function tickClock(){
+    var now = new Date();
+    var parts = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"long",day:"numeric",weekday:"long"}).format(now);
+    $("date").textContent = parts;
+    $("clock").textContent = hm(now);
+    var sec = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",second:"2-digit"}).format(now);
+    $("sec").textContent = ":" + sec;
+    renderUpdated();
+    updateWidget();
+  }
+  function renderUpdated(){
+    var el = $("updated");
+    if(!lastOk){ el.textContent = "読み込み中…"; el.className = "updated"; return; }
+    var ageMin = Math.floor((Date.now() - lastOk.getTime())/60000);
+    el.textContent = "最終更新 " + hm(lastOk) + (ageMin >= 1 ? "（" + ageMin + "分前）" : "");
+    el.className = "updated" + (ageMin >= 15 ? " stale" : "");
+  }
+
+  /* ---------- weather ---------- */
+  var WX = {
+    0:["快晴","sun"],1:["晴れ","sun"],2:["晴れ時々くもり","cloud-sun"],3:["くもり","cloud"],
+    45:["霧","fog"],48:["霧","fog"],
+    51:["小雨","rain"],53:["小雨","rain"],55:["雨","rain"],56:["雨","rain"],57:["雨","rain"],
+    61:["雨","rain"],63:["雨","rain"],65:["強い雨","rain"],66:["雨","rain"],67:["雨","rain"],
+    71:["雪","snow"],73:["雪","snow"],75:["強い雪","snow"],77:["雪","snow"],
+    80:["にわか雨","rain"],81:["にわか雨","rain"],82:["激しいにわか雨","rain"],
+    85:["にわか雪","snow"],86:["にわか雪","snow"],
+    95:["雷雨","thunder"],96:["雷雨","thunder"],99:["雷雨","thunder"]
+  };
+  function wxIcon(kind){
+    var p = {
+      "sun":'<circle cx="50" cy="50" r="17" fill="none" stroke="currentColor" stroke-width="6"/><g stroke="currentColor" stroke-width="6" stroke-linecap="round"><path d="M50 12v10M50 78v10M12 50h10M78 50h10M23 23l7 7M70 70l7 7M77 23l-7 7M30 70l-7 7"/></g>',
+      "cloud-sun":'<circle cx="34" cy="34" r="13" fill="none" stroke="currentColor" stroke-width="6"/><path d="M34 8v7M8 34h7M16 16l5 5" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><path d="M38 82h34a15 15 0 0 0 2-29.9A20 20 0 0 0 36 58a13 13 0 0 0 2 24z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>',
+      "cloud":'<path d="M30 78h42a16 16 0 0 0 2-31.9A22 22 0 0 0 31 52a14 14 0 0 0-1 26z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>',
+      "rain":'<path d="M30 62h42a16 16 0 0 0 2-31.9A22 22 0 0 0 31 36a14 14 0 0 0-1 26z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><g stroke="currentColor" stroke-width="6" stroke-linecap="round"><path d="M36 74l-4 12M54 74l-4 12M72 74l-4 12"/></g>',
+      "snow":'<path d="M30 60h42a16 16 0 0 0 2-31.9A22 22 0 0 0 31 34a14 14 0 0 0-1 26z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><g fill="currentColor"><circle cx="36" cy="78" r="4"/><circle cx="54" cy="84" r="4"/><circle cx="72" cy="78" r="4"/></g>',
+      "thunder":'<path d="M30 58h42a16 16 0 0 0 2-31.9A22 22 0 0 0 31 32a14 14 0 0 0-1 26z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><path d="M54 62L42 82h10l-6 14 18-22H52z" fill="currentColor"/>',
+      "fog":'<path d="M30 52h42a16 16 0 0 0 2-31.9A22 22 0 0 0 31 26a14 14 0 0 0-1 26z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><g stroke="currentColor" stroke-width="6" stroke-linecap="round"><path d="M26 68h48M32 82h36"/></g>'
+    };
+    return '<svg viewBox="0 0 100 100" aria-hidden="true">' + (p[kind]||p.cloud) + '</svg>';
+  }
+  function clothing(feels){
+    if(feels==null) return "";
+    if(feels < 3)  return "厚手のコート＋マフラー級の寒さ";
+    if(feels < 8)  return "コートが要る寒さ";
+    if(feels < 13) return "上着＋長袖がちょうどいい";
+    if(feels < 18) return "薄手の上着があると安心";
+    if(feels < 23) return "長袖1枚で快適";
+    if(feels < 28) return "半袖でOK";
+    return "半袖＋水分補給を";
+  }
+  function renderWeatherOpenMeteo(d){
+    var cur = d.current, daily = d.daily, hourly = d.hourly;
+    var info = WX[cur.weather_code] || ["—","cloud"];
+    var nowH = cur.time.slice(0,13); // "2026-12-11T23"
+    var idx = hourly.time.findIndex(function(t){ return t.slice(0,13) === nowH; });
+    if(idx < 0) idx = 0;
+    var next12 = hourly.precipitation_probability.slice(idx, idx+12).filter(function(v){return v!=null;});
+    var maxPop = next12.length ? Math.max.apply(null, next12) : null;
+    var raining = cur.precipitation > 0 || [51,53,55,61,63,65,80,81,82,95,96,99].indexOf(cur.weather_code) >= 0;
+    var advice, adviceSub;
+    if(raining){ advice = "傘を持って出発"; adviceSub = "いま雨が降っています"; }
+    else if(maxPop != null && maxPop >= 50){ advice = "傘を持って出発"; adviceSub = "この先12時間の降水確率 最大" + maxPop + "%"; }
+    else if(maxPop != null && maxPop >= 30){ advice = "折りたたみ傘があると安心"; adviceSub = "この先12時間の降水確率 最大" + maxPop + "%"; }
+    else { advice = "傘は不要そうです"; adviceSub = maxPop==null ? "" : "この先12時間の降水確率 最大" + maxPop + "%"; }
+    var hours = "";
+    for(var i=0;i<8 && idx+i < hourly.time.length;i++){
+      var j = idx+i, pop = hourly.precipitation_probability[j];
+      hours += '<div><div class="h">' + Number(hourly.time[j].slice(11,13)) + '時</div>'
+        + '<div class="t">' + Math.round(hourly.temperature_2m[j]) + '°</div>'
+        + '<div class="p' + (pop!=null && pop>=30 ? "" : " dry") + '">' + (pop==null?"—":pop+"%") + '</div></div>';
+    }
+    widgetWeather = "下丸子 " + Math.round(cur.temperature_2m) + "° " + info[0] + " ／ " + advice;
+    $("weather").innerHTML =
+      '<div class="wx-main"><div class="wx-icon">' + wxIcon(info[1]) + '</div><div>'
+      + '<div class="wx-temp">' + Math.round(cur.temperature_2m) + '°</div>'
+      + '<div class="wx-cond">' + esc(info[0]) + '</div>'
+      + '<div class="wx-sub">体感 ' + Math.round(cur.apparent_temperature) + '° ／ 最高 ' + Math.round(daily.temperature_2m_max[0]) + '°・最低 ' + Math.round(daily.temperature_2m_min[0]) + '°'
+      + (daily.precipitation_probability_max && daily.precipitation_probability_max[0]!=null ? '<br>今日の降水確率 最大' + daily.precipitation_probability_max[0] + '%' : '')
+      + '</div></div></div>'
+      + '<div class="advice">' + esc(advice) + '<small>' + esc(adviceSub) + (clothing(cur.apparent_temperature) ? ' ／ ' + esc(clothing(cur.apparent_temperature)) : '') + '</small></div>'
+      + '<div class="hourly">' + hours + '</div>';
+  }
+  function renderWeatherJMA(d){
+    var report = d[0], ts = report.timeSeries;
+    var areaW = ts[0].areas.filter(function(a){return a.area.code==="130010";})[0] || ts[0].areas[0];
+    var weather = (areaW.weathers[0]||"").replace(/　/g," ");
+    var code = areaW.weatherCodes ? areaW.weatherCodes[0] : "";
+    var kind = code.charAt(0)==="1" ? "sun" : code.charAt(0)==="3" ? "rain" : code.charAt(0)==="4" ? "snow" : "cloud";
+    var pops = [], temps = [];
+    if(ts[1]){ var a1 = ts[1].areas.filter(function(a){return a.area.code==="130010";})[0]; if(a1) pops = a1.pops.filter(function(v){return v!=="";}).map(Number); }
+    if(ts[2]){ var a2 = ts[2].areas.filter(function(a){return a.area.code==="44132";})[0] || ts[2].areas[0]; if(a2) temps = a2.temps.filter(function(v){return v!=="";}).map(Number); }
+    var maxPop = pops.length ? Math.max.apply(null,pops) : null;
+    var advice = maxPop!=null && maxPop>=50 ? "傘を持って出発" : maxPop!=null && maxPop>=30 ? "折りたたみ傘があると安心" : "傘は不要そうです";
+    widgetWeather = "下丸子 " + weather + " ／ " + advice;
+    $("weather").innerHTML =
+      '<div class="wx-main"><div class="wx-icon">' + wxIcon(kind) + '</div><div>'
+      + '<div class="wx-cond" style="font-size:clamp(26px,6vw,36px)">' + esc(weather) + '</div>'
+      + '<div class="wx-sub">気象庁予報（東京地方）'
+      + (temps.length ? '<br>気温 ' + Math.min.apply(null,temps) + '°〜' + Math.max.apply(null,temps) + '°' : '')
+      + (maxPop!=null ? '<br>降水確率 最大' + maxPop + '%' : '')
+      + '</div></div></div>'
+      + '<div class="advice">' + esc(advice) + '<small>現在気温は取得できなかったため予報のみ表示しています</small></div>';
+  }
+  function loadWeather(){
+    var url = "https://api.open-meteo.com/v1/forecast?latitude=35.5833&longitude=139.6689"
+      + "&current=temperature_2m,apparent_temperature,weather_code,precipitation"
+      + "&hourly=temperature_2m,precipitation_probability"
+      + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+      + "&timezone=Asia%2FTokyo&forecast_days=2";
+    return fetchJSON(url, 9000).then(function(d){
+      if(d.error || !d.current) throw new Error(d.reason || "no data");
+      renderWeatherOpenMeteo(d); lastOk = new Date(); renderUpdated();
+    }).catch(function(){
+      return fetchJSON("https://www.jma.go.jp/bosai/forecast/data/forecast/130000.json", 9000)
+        .then(function(d){ renderWeatherJMA(d); lastOk = new Date(); renderUpdated(); })
+        .catch(function(){
+          widgetWeather = "天気を取得できませんでした"; updateWidget();
+          $("weather").innerHTML = '<p class="wx-error">天気を取得できませんでした<small>通信を確認して「今すぐ更新」を押してください。古い天気は表示していません。</small></p>';
+        });
+    });
+  }
+
+  /* ---------- trains ---------- */
+  function renderTrains(states, sourceLabel, updatedAt){
+    widgetTrains = states; updateWidget();
+    $("trains").innerHTML = LINES.map(function(line){
+      var s = states[line.id] || {status:"unknown",label:"取得できませんでした",detail:""};
+      var cls = s.status==="normal" ? "normal"
+        : s.status==="trouble" ? (/見合わせ|運休/.test(s.label) ? "stop" : "trouble")
+        : s.status==="loading" ? "loading" : "unknown";
+      return '<a class="train ' + cls + '" href="' + line.url + '" target="_blank" rel="noopener">'
+        + '<div class="train-head"><span class="train-name">' + esc(line.name)
+        + '<span class="train-dir">' + esc(line.dir) + '</span></span>'
+        + '<span class="pill ' + cls + '">' + esc(s.label) + '</span></div>'
+        + (s.detail ? '<div class="train-detail">' + esc(s.detail) + '</div>' : '')
+        + '</a>';
+    }).join("");
+    if(sourceLabel){
+      $("train-note").textContent = "運行情報: " + sourceLabel
+        + (updatedAt ? "（" + hm(updatedAt) + "時点）" : "")
+        + "。遅延の有無は路線全体の情報です。各路線をタップすると詳細が開きます。";
+    }
+  }
+  function loadingTrains(){
+    var states = {};
+    LINES.forEach(function(l){ states[l.id] = {status:"loading",label:"確認中…",detail:""}; });
+    renderTrains(states, null, null);
+  }
+  function unknownTrains(){
+    var states = {};
+    LINES.forEach(function(l){ states[l.id] = {status:"unknown",label:"取得できませんでした",detail:"平常かどうかは未確認です。タップして公式情報を確認してください。"}; });
+    renderTrains(states, "取得失敗", null);
+  }
+  function loadTrains(){
+    // 1) same-origin data.json (GitHub Actions on GitHub Pages)
+    return fetchJSON("data.json?t=" + Date.now(), 6000).then(function(d){
+      var updatedAt = d.updated_at ? new Date(d.updated_at) : null;
+      var ageMin = updatedAt ? (Date.now() - updatedAt.getTime())/60000 : Infinity;
+      if(!d.trains || ageMin > 35) throw new Error("stale");
+      var states = {};
+      d.trains.forEach(function(t){ states[t.id] = t; });
+      renderTrains(states, "Yahoo!路線情報", updatedAt);
+      lastOk = new Date(); renderUpdated();
+    }).catch(function(){
+      // 2) direct delay JSON (only lines with trouble are listed)
+      return fetchJSON("https://tetsudo.rti-giken.jp/free/delay.json", 6000).then(function(list){
+        if(!Array.isArray(list)) throw new Error("bad format");
+        var states = {};
+        LINES.forEach(function(line){
+          var hit = list.filter(function(e){ return line.match(String(e.name||"")); })[0];
+          states[line.id] = hit
+            ? {status:"trouble",label:"遅延情報あり",detail:(hit.company||"") + " " + (hit.name||"") + " に遅延情報が出ています。"}
+            : {status:"normal",label:"平常運転",detail:"遅延情報は出ていません。"};
+        });
+        renderTrains(states, "鉄道遅延情報JSON", new Date());
+        lastOk = new Date(); renderUpdated();
+      }).catch(function(){ unknownTrains(); });
+    });
+  }
+
+  /* ---------- refresh / wake lock ---------- */
+  var refreshing = false;
+  function refresh(){
+    if(refreshing) return;
+    refreshing = true;
+    Promise.all([loadWeather(), loadTrains()]).then(function(){ refreshing = false; });
+  }
+  $("refresh").addEventListener("click", refresh);
+  setInterval(refresh, 5*60*1000);
+  document.addEventListener("visibilitychange", function(){
+    if(document.visibilityState === "visible"){ refresh(); requestWakeLock(); }
+  });
+  var wakeLock = null;
+  function requestWakeLock(){
+    if(!("wakeLock" in navigator)) return;
+    navigator.wakeLock.request("screen").then(function(w){ wakeLock = w; }).catch(function(){});
+  }
+  document.addEventListener("pointerdown", requestWakeLock, {once:true});
+
+  /* ---------- setup helpers ---------- */
+  $("download").addEventListener("click", function(){
+    var html = "<!doctype html>\n" + document.documentElement.outerHTML;
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([html], {type:"text/html"}));
+    a.download = "index.html";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+  });
+  $("copy-wf").addEventListener("click", function(){
+    var text = $("wf").textContent;
+    var btn = this;
+    function done(){ btn.textContent = "コピーしました"; setTimeout(function(){ btn.textContent = "ワークフローをコピー"; }, 2000); }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(function(){ fallback(); });
+    } else fallback();
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try{ document.execCommand("copy"); done(); }catch(e){}
+      ta.remove();
+    }
+  });
+
+  tickClock();
+  setInterval(tickClock, 1000);
+  loadingTrains();
+  refresh();
+})();
+</script>
+</body>
+</html>
