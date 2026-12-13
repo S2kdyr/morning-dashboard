@@ -491,6 +491,20 @@
       d.trains.forEach(function(t){ states[t.id] = t; });
       renderTrains(states, "Yahoo!路線情報", updatedAt);
       lastOk = new Date(); renderUpdated();
+      // fill any unknown line from the delay JSON (Yahoo page format varies when troubled)
+      if(d.trains.some(function(t){ return t.status === "unknown"; })){
+        return fetchJSON("https://tetsudo.rti-giken.jp/free/delay.json", 6000).then(function(list){
+          if(!Array.isArray(list)) return;
+          LINES.forEach(function(line){
+            if(states[line.id] && states[line.id].status !== "unknown") return;
+            var hit = list.filter(function(e){ return line.match(String(e.name||"")); })[0];
+            states[line.id] = hit
+              ? {status:"trouble",label:"遅延情報あり",detail:(hit.company||"") + " " + (hit.name||"") + " に遅延情報が出ています。タップして詳細を確認してください。"}
+              : {status:"normal",label:"平常運転",detail:"遅延情報は出ていません。"};
+          });
+          renderTrains(states, "Yahoo!路線情報＋鉄道遅延情報JSON", updatedAt);
+        }).catch(function(){});
+      }
     }).catch(function(){
       // 2) direct delay JSON (only lines with trouble are listed)
       return fetchJSON("https://tetsudo.rti-giken.jp/free/delay.json", 6000).then(function(list){
