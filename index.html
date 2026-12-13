@@ -156,22 +156,31 @@
       background:var(--panel2);color:var(--sub);font-size:14px;font-weight:600;text-align:center}
   }
   @media (orientation:landscape){
-    body{padding:10px 18px 12px}
-    main{max-width:none}
-    .top{align-items:center}
-    .date{font-size:18px}
-    .clock{font-size:clamp(54px,11vh,84px)}
-    .top-right{padding-bottom:0}
-    .grid{grid-template-columns:5fr 6fr;gap:14px;margin-top:10px;align-items:stretch}
-    .panel{padding:16px 18px}
-    .panel h2{margin-bottom:10px}
-    .wx-icon{width:72px;height:72px}
-    .wx-temp{font-size:clamp(48px,10vh,68px)}
-    .advice{margin-top:12px;padding:11px 14px}
-    .hourly{margin-top:12px}
-    .train{padding:13px 16px;margin-bottom:10px}
-    .train-name{font-size:clamp(19px,4.6vh,26px)}
-    footer{margin-top:10px}
+    body{padding:8px 16px}
+    main{max-width:none;height:calc(100dvh - 16px);display:flex;flex-direction:column}
+    .top{align-items:center;flex:0 0 auto}
+    .date{font-size:15px}
+    .clock{font-size:clamp(36px,9vh,54px)}
+    .top-right{padding-bottom:0;flex-direction:row;align-items:center}
+    button{min-height:36px;padding:6px 14px}
+    .grid{grid-template-columns:5fr 6fr;gap:12px;margin-top:8px;flex:1 1 auto;min-height:0;align-items:stretch}
+    .panel{padding:12px 16px;overflow:hidden;display:flex;flex-direction:column}
+    .panel h2{margin-bottom:8px;font-size:14px}
+    .wx-main{gap:12px}
+    .wx-icon{width:54px;height:54px}
+    .wx-temp{font-size:clamp(38px,9vh,54px)}
+    .wx-cond{font-size:19px}
+    .wx-sub{font-size:13px;margin-top:3px;line-height:1.45}
+    .advice{margin-top:10px;padding:9px 12px;font-size:16px}
+    .advice small{font-size:12px}
+    .hourly{margin-top:10px}
+    .hourly .t{font-size:14px;margin:1px 0}
+    .train{padding:9px 14px;margin-bottom:8px}
+    .train-name{font-size:clamp(17px,4.2vh,23px)}
+    .pill{font-size:15px;padding:4px 12px}
+    .train-detail{margin-top:4px;font-size:13px;line-height:1.45}
+    .note{display:none}
+    footer{display:none}
   }
   @media (prefers-reduced-motion: reduce){ *{transition:none!important} }
 </style>
@@ -472,9 +481,11 @@
   }
   function loadTrains(){
     // 1) same-origin data.json (GitHub Actions on GitHub Pages)
+    var stale = null;
     return fetchJSON("data.json?t=" + Date.now(), 6000).then(function(d){
       var updatedAt = d.updated_at ? new Date(d.updated_at) : null;
       var ageMin = updatedAt ? (Date.now() - updatedAt.getTime())/60000 : Infinity;
+      if(d.trains && ageMin > 35) stale = {trains:d.trains, updatedAt:updatedAt};
       if(!d.trains || ageMin > 35) throw new Error("stale");
       var states = {};
       d.trains.forEach(function(t){ states[t.id] = t; });
@@ -493,7 +504,17 @@
         });
         renderTrains(states, "鉄道遅延情報JSON", new Date());
         lastOk = new Date(); renderUpdated();
-      }).catch(function(){ unknownTrains(); });
+      }).catch(function(){
+        if(stale){
+          var when = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false}).format(stale.updatedAt);
+          var states = {};
+          stale.trains.forEach(function(t){
+            states[t.id] = {status:"stale", label:t.label,
+              detail:"最終更新 " + when + " 時点の情報です。運行情報は平日5:30〜7:20に5分ごと更新されます。"};
+          });
+          renderTrains(states, "Yahoo!路線情報（更新時間外）", stale.updatedAt);
+        } else unknownTrains();
+      });
     });
   }
 
