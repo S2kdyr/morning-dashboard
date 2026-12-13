@@ -45,9 +45,23 @@ jobs:
                   text = re.sub(r"<[^>]+>", " ", text)
                   text = re.sub(r"\s+", " ", text)
                   m = re.search(r"路線を登録\s+(平常運転|列車遅延|運転見合わせ|一部運休|直通運転中止|運転再開|ダイヤ乱れ|その他)\s+(.*?)\s+迂回ルート検索", text)
-                  if m:
-                      label, detail = m.group(1), m.group(2).strip()
-                      entry = {"id": lid,
+                   pair = (m.group(1), m.group(2).strip()) if m else None
+                  if not pair:
+                      m2 = re.search(r"運転状況\s+(.*?)\s+路線を登録", text)
+                      if m2:
+                          detail = m2.group(1).strip()
+                          if "平常" in detail or "遅延に関する情報はありません" in detail:
+                              label = "平常運転"
+                          elif "見合わせ" in detail:
+                              label = "運転見合わせ"
+                          elif "運休" in detail and "遅れ" not in detail:
+                              label = "一部運休"
+                          else:
+                              label = "列車遅延"
+                          pair = (label, detail)
+                  if pair:
+                      label, detail = pair
+                     entry = {"id": lid,
                                "status": "normal" if label == "平常運転" else "trouble",
                                "label": label, "detail": detail}
               except Exception as e:
