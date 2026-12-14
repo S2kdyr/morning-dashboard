@@ -45,7 +45,7 @@ jobs:
                   text = re.sub(r"<[^>]+>", " ", text)
                   text = re.sub(r"\s+", " ", text)
                   m = re.search(r"路線を登録\s+(平常運転|列車遅延|運転見合わせ|一部運休|直通運転中止|運転再開|ダイヤ乱れ|その他)\s+(.*?)\s+迂回ルート検索", text)
-                   pair = (m.group(1), m.group(2).strip()) if m else None
+                  pair = (m.group(1), m.group(2).strip()) if m else None
                   if not pair:
                       m2 = re.search(r"運転状況\s+(.*?)\s+路線を登録", text)
                       if m2:
