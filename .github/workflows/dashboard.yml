@@ -61,7 +61,7 @@ jobs:
                           pair = (label, detail)
                   if pair:
                       label, detail = pair
-                     entry = {"id": lid,
+                      entry = {"id": lid,
                                "status": "normal" if label == "平常運転" else "trouble",
                                "label": label, "detail": detail}
               except Exception as e:
