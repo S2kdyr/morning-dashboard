@@ -229,7 +229,7 @@
   "use strict";
   var LINES = [
     {id:"tamagawa", name:"東急多摩川線", dir:"蒲田方面", url:"https://transit.yahoo.co.jp/diainfo/116/0", match:function(n){return n.indexOf("多摩川")>=0 && n.indexOf("西武")<0;}},
-    {id:"keihin",   name:"京浜東北線",   dir:"埼玉方面", url:"https://transit.yahoo.co.jp/diainfo/22/0",  match:function(n){return n.indexOf("京浜東北")>=0;}},
+    {id:"keihin",   name:"京浜東北線",   dir:"大宮方面", url:"https://transit.yahoo.co.jp/diainfo/22/0",  match:function(n){return n.indexOf("京浜東北")>=0;}},
     {id:"sobu",     name:"JR総武各駅停車", dir:"下り",   url:"https://transit.yahoo.co.jp/diainfo/40/0",  match:function(n){return n.indexOf("総武")>=0 && (n.indexOf("各駅")>=0 || n.indexOf("各停")>=0);}}
   ];
   var lastOk = null; // Date of last successful refresh (weather or trains)
@@ -524,7 +524,7 @@
           var states = {};
           stale.trains.forEach(function(t){
             states[t.id] = {status:"stale", label:t.label,
-              detail:"最終更新 " + when + " 時点の情報です。運行情報は平日5:30〜7:20に5分ごと更新されます。"};
+              detail:"最終更新 " + when + " 時点の情報です。運行情報は平日5:00〜7:20に5分ごと更新されます。"};
           });
           renderTrains(states, "Yahoo!路線情報（更新時間外）", stale.updatedAt);
         } else unknownTrains();
